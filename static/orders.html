@@ -3294,16 +3294,24 @@ function applyCustomer(row, kind){
 }
 
 // Aged-stock discount ladder — total proposed DC for aged rows,
-// customer-independent (spec: Ageing1 64%, Ageing2 70%, Ageing3 88%).
+// customer-independent (spec: Ageing2 70%, Ageing3 88%).
 // Applied by bumping `add_dc` so `proposed_dc` lands on the target
 // regardless of what the row's base/mth/sp/vol DC add up to.
+//
+// Dec-02 user ask: 19-24M dropped from the Aging DC ladder entirely.
+// Backend push-list stopped surfacing it a few hours earlier; this
+// strips the frontend entries too so:
+//   - typing 64 into "Aging DC Guide %" no longer tags the row as
+//     Ageing1 (falls through to the "manual" tier label)
+//   - the side-panel double-click path (which reads AGING_TARGET_DC
+//     to label the add-to-order toast) no longer matches 19-24M
+// Historical SPRFs that were submitted with an "19-24M" tier value
+// will render the raw tier string instead of "Ageing1" from here on.
 const AGING_TARGET_DC = {
-  "19-24M": 64,
   "25-36M": 70,
   "37M+":   88,
 };
 const AGING_TIER_LABEL = {
-  "19-24M": "Ageing1",
   "25-36M": "Ageing2",
   "37M+":   "Ageing3",
 };
