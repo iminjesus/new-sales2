@@ -3992,9 +3992,10 @@ _ORDER_PLANT_STATE = {"42R1": "NSW", "42R0": "QLD", "42R2": "VIC", "42R4": "WA"}
 def api_orders_aged_stock_at_state():
     """Aged-stock list for one state — used by the /order form's right
     side panel to surface stock the BDE could push during a customer
-    visit.  Only returns 19-24M / 25-36M / 37M+ tiers (fresh stock
-    isn't a talking point).  Ordered by tier (oldest first within
-    each tier)."""
+    visit.  Returns 25-36M / 37M+ tiers only (Dec-02 user ask: 19-24M
+    was drowning the list on every state; those buckets stay in the
+    stock table for the per-row red-dot and aging chart, just not in
+    this push-list).  Ordered by tier (oldest first within each tier)."""
     state = (request.args.get("state") or "").strip().upper()
     _STATE_TO_PLANT = {"NSW": "42R1", "QLD": "42R0",
                        "VIC": "42R2", "WA":  "42R4",
@@ -4026,10 +4027,15 @@ def api_orders_aged_stock_at_state():
         try: cur.close(); conn.close()
         except: pass
 
-    # Only the three aged tiers surface — fresh (≤12M / 13-18M) is
-    # ignored per BDE workflow: BDEs push OLD stock, not new.
-    AGED_TIERS = {"19-24M", "25-36M", "37M+"}
-    TIER_RANK  = {"19-24M": 0, "25-36M": 1, "37M+": 2}
+    # Only the two OLDEST aged tiers surface -- Dec-02 user ask:
+    # 19-24M is too fresh to be a real "push aged stock" talking
+    # point and was flooding the side panel on every state (hundreds
+    # of SKUs), drowning out the genuinely-old 25-36M / 37M+ rows the
+    # BDE actually wants to push.  Keep 19-24M buckets in the stock
+    # table itself (the aging_bucket chart and the per-row red dot
+    # still read them) but hide them from the SPRF side-panel list.
+    AGED_TIERS = {"25-36M", "37M+"}
+    TIER_RANK  = {"25-36M": 0, "37M+": 1}
     # Roll up per (material, dot_no) → (material, tier) so a material
     # with several old DOTs collapses to one row per tier.
     by_key: dict = {}
