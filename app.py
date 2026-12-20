@@ -10430,7 +10430,8 @@ def api_orders_list_excel():
             f"SELECT id, order_no, submitted_at, submitted_by_bde, "
             f"       sold_to, sold_to_name, ship_to, ship_to_name, state, "
             f"       total_qty, grand_total, avg_dc_pct, payload_json, "
-            f"       rebateable, status_sap, needs_mgmt_approval, "
+            f"       rebateable, status_sap, needs_mgmt_approval, sd_no, "
+            f"       status_changed_at, "
             f"       approved_by_name, approved_at, approval_note, "
             f"       mgmt_reason "
             f"FROM submitted_orders {where_sql} "
@@ -10537,6 +10538,99 @@ def api_orders_list_excel():
         ])
     for c in range(1, len(headers) + 1):
         ws.column_dimensions[get_column_letter(c)].width = 18
+
+    # Dec-20 user ask: a second sheet "Lines" with one row per material
+    # line from every order's payload_json, carrying the Order# and DO
+    # No (sd_no) alongside the line detail (M-Code, size, brand,
+    # pattern, qty, prices, DC %s, plant).  "Orders" stays as the
+    # per-order roll-up for roll-up-level reviews; "Lines" is what the
+    # operator asked for when analysing which materials shipped under
+    # which DO.  sd_no can carry up to five pipe-joined DO numbers
+    # (CS enters one per shipment) -- we dump the raw string on every
+    # line of the order; splitting into per-DO rows is left to the
+    # analyst since the SPRF has no line→DO mapping.
+    ws2 = wb.create_sheet(title="Lines")
+    headers2 = [
+        "Order #", "DO No",
+        "Submitted", "BDE", "State",
+        "Sold-to", "Sold-to Name",
+        "Ship-to", "Ship-to Name",
+        "SAP Status",
+        "Line #", "M-Code", "Qty",
+        "Size", "Brand", "Product Name", "Pattern", "Load/Speed",
+        "Plant",
+        "List Price", "Current DC %", "Current Unit Price",
+        "Current Order Amount", "Add Support %",
+        "Total Amount", "Proposed DC %",
+    ]
+    ws2.append(headers2)
+    for c, _ in enumerate(headers2, start=1):
+        ws2.cell(row=1, column=c).font = Font(bold=True)
+        ws2.cell(row=1, column=c).fill = PatternFill(
+            "solid", fgColor="FFD54F")
+    for r in rows:
+        try: pj = _json_x.loads(r.get("payload_json") or "{}")
+        except Exception: pj = {}
+        order_no = r.get("order_no") or ""
+        sd_no    = r.get("sd_no") or ""
+        submitted_fmt = fmt(r.get("submitted_at"))
+        bde = r.get("submitted_by_bde") or ""
+        state = r.get("state") or ""
+        sold_to = r.get("sold_to") or ""
+        sold_to_name = r.get("sold_to_name") or ""
+        ship_to = r.get("ship_to") or ""
+        ship_to_name = r.get("ship_to_name") or ""
+        sap_status = r.get("status_sap") or ""
+        line_idx = 0
+        for ln in (pj.get("lines") or []):
+            # Skip empty rows the SPRF carries as placeholders -- no
+            # material and no qty = not a real line.
+            mc = str(ln.get("m_code") or "").strip()
+            qty = _f(ln.get("qty"))
+            if not mc and qty <= 0:
+                continue
+            line_idx += 1
+            list_px  = _f(ln.get("list_price"))
+            curp_px  = _f(ln.get("current_price"))
+            cur_amt  = _f(ln.get("current_amount")) or (curp_px * qty)
+            tot_amt  = _f(ln.get("total_amount"))
+            ws2.append([
+                order_no,
+                sd_no,
+                submitted_fmt,
+                bde,
+                state,
+                sold_to,
+                sold_to_name,
+                ship_to,
+                ship_to_name,
+                sap_status,
+                line_idx,
+                mc,
+                qty,
+                ln.get("size") or ln.get("description") or "",
+                ln.get("brand") or "",
+                ln.get("product_name") or "",
+                ln.get("pattern") or "",
+                ln.get("load_speed") or "",
+                ln.get("plant") or ln.get("plant_override") or "",
+                round(list_px, 2),
+                _f(ln.get("current_dc")),
+                round(curp_px, 2),
+                round(cur_amt, 2),
+                _f(ln.get("add_support")),
+                round(tot_amt, 2),
+                _f(ln.get("proposed_dc")),
+            ])
+    # Widen the context columns; keep numeric columns a bit narrower.
+    _wide_cols = {1, 2, 4, 7, 9, 15, 16, 17}     # Order#, DO, BDE, names, product name/brand/pattern
+    for c in range(1, len(headers2) + 1):
+        ws2.column_dimensions[get_column_letter(c)].width = \
+            22 if c in _wide_cols else 13
+    # Freeze the header row so the 20+ columns stay oriented while
+    # scrolling a long "Lines" sheet (typically 10-50 rows per order).
+    ws2.freeze_panes = "A2"
+
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
 
     filename_bits = ["orders"]
