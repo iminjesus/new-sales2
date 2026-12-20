@@ -10480,7 +10480,9 @@ def api_orders_list_excel():
         }
 
     wb = Workbook(); ws = wb.active; ws.title = "Orders"
-    headers = ["Order #", "Submitted", "BDE", "Sold-to", "Sold-to Name",
+    headers = ["Order #",
+               "DO 1", "DO 2", "DO 3", "DO 4", "DO 5",
+               "Submitted", "BDE", "Sold-to", "Sold-to Name",
                "Ship-to", "Ship-to Name", "State", "Qty",
                "List Total", "Current DC %", "Current Order Amount",
                "Add Support %", "Total Amount", "Proposed DC %",
@@ -10510,8 +10512,13 @@ def api_orders_list_excel():
     for r in rows:
         a = aggs_by_id.get(r["id"], {})
         sap_at = r.get("status_changed_at") if (r.get("status_sap") == "Y") else None
+        _do_hdr_parts = [p.strip() for p in str(r.get("sd_no") or "").split("|")]
+        _do_hdr_parts = [p for p in _do_hdr_parts if p]
+        _do_hdr_parts = (_do_hdr_parts + [""] * 5)[:5]
         ws.append([
             r.get("order_no") or "",
+            _do_hdr_parts[0], _do_hdr_parts[1], _do_hdr_parts[2],
+            _do_hdr_parts[3], _do_hdr_parts[4],
             fmt(r.get("submitted_at")),
             r.get("submitted_by_bde") or "",
             r.get("sold_to") or "",
@@ -10551,7 +10558,8 @@ def api_orders_list_excel():
     # analyst since the SPRF has no line→DO mapping.
     ws2 = wb.create_sheet(title="Lines")
     headers2 = [
-        "Order #", "DO No",
+        "Order #",
+        "DO 1", "DO 2", "DO 3", "DO 4", "DO 5",
         "Submitted", "BDE", "State",
         "Sold-to", "Sold-to Name",
         "Ship-to", "Ship-to Name",
@@ -10572,7 +10580,14 @@ def api_orders_list_excel():
         try: pj = _json_x.loads(r.get("payload_json") or "{}")
         except Exception: pj = {}
         order_no = r.get("order_no") or ""
-        sd_no    = r.get("sd_no") or ""
+        # Dec-20 user ask: split sd_no (pipe-joined DO numbers, up to
+        # 5 per order) into separate DO 1..DO 5 columns so Excel
+        # filters / pivots don't need a text-to-columns step.  Pad
+        # the list to length 5 with "" so every row has the same
+        # column count.
+        _do_parts = [p.strip() for p in str(r.get("sd_no") or "").split("|")]
+        _do_parts = [p for p in _do_parts if p]            # drop blanks
+        _do_parts = (_do_parts + [""] * 5)[:5]
         submitted_fmt = fmt(r.get("submitted_at"))
         bde = r.get("submitted_by_bde") or ""
         state = r.get("state") or ""
@@ -10596,7 +10611,8 @@ def api_orders_list_excel():
             tot_amt  = _f(ln.get("total_amount"))
             ws2.append([
                 order_no,
-                sd_no,
+                _do_parts[0], _do_parts[1], _do_parts[2],
+                _do_parts[3], _do_parts[4],
                 submitted_fmt,
                 bde,
                 state,
@@ -10622,8 +10638,14 @@ def api_orders_list_excel():
                 round(tot_amt, 2),
                 _f(ln.get("proposed_dc")),
             ])
-    # Widen the context columns; keep numeric columns a bit narrower.
-    _wide_cols = {1, 2, 4, 7, 9, 15, 16, 17}     # Order#, DO, BDE, names, product name/brand/pattern
+    # Widen the context columns; keep numeric + DO columns compact.
+    #   1   = Order #                        (wide)
+    #   2-6 = DO 1..5                        (narrow, 14 chars is plenty)
+    #   8   = BDE                            (wide)
+    #   11  = Sold-to Name                   (wide)
+    #   13  = Ship-to Name                   (wide)
+    #   19-21 = Product Name / Pattern / L-S (wide)
+    _wide_cols = {1, 8, 11, 13, 19, 20, 21}
     for c in range(1, len(headers2) + 1):
         ws2.column_dimensions[get_column_letter(c)].width = \
             22 if c in _wide_cols else 13
