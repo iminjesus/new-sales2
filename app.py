@@ -10655,31 +10655,10 @@ def api_orders_list_excel():
 
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
 
-    # Dec-21 user ask: make the filename self-descriptive so a saved
-    # file still reads cleanly weeks later.
-    #   With a date range  : SPRF_orders_01Nov2026_to_31Dec2026.xlsx
-    #   One-sided range    : SPRF_orders_from_01Nov2026.xlsx (or _to_<d>)
-    #   No range           : SPRF_orders_as_of_20261221_1430.xlsx
-    #   + status filter    : _Y.xlsx / _N.xlsx / _R.xlsx appended
-    def _pretty(iso):
-        # iso is "YYYY-MM-DD"; format as "01Nov2026"
-        try:
-            from datetime import datetime as _d
-            return _d.strptime(iso, "%Y-%m-%d").strftime("%d%b%Y")
-        except Exception:
-            return iso.replace("-", "")
-    filename_bits = ["SPRF", "orders"]
-    if date_from and date_to:
-        filename_bits.append(f"{_pretty(date_from)}_to_{_pretty(date_to)}")
-    elif date_from:
-        filename_bits.append(f"from_{_pretty(date_from)}")
-    elif date_to:
-        filename_bits.append(f"to_{_pretty(date_to)}")
-    else:
-        from datetime import datetime as _d_now
-        filename_bits.append("as_of_" + _d_now.now().strftime("%Y%m%d_%H%M"))
-    if status:
-        filename_bits.append(status)
+    filename_bits = ["orders"]
+    if date_from: filename_bits.append(date_from)
+    if date_to:   filename_bits.append(date_to)
+    if status:    filename_bits.append(status)
     fname = "_".join(filename_bits) + ".xlsx"
     return send_file(
         buf,
