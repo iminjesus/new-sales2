@@ -10567,9 +10567,14 @@ def api_orders_list_excel():
         "Line #", "M-Code", "Qty",
         "Size", "Brand", "Product Name", "Pattern", "Load/Speed",
         "Plant",
-        "List Price", "Current DC %", "Current Unit Price",
-        "Current Order Amount", "Add Support %",
-        "Total Amount", "Proposed DC %",
+        "List Price", "Base DC %",
+        "Current DC %", "Current Unit Price", "Current Order Amount",
+        "MTH Special DC %", "Volume DC %",
+        "Additional Special DC %", "Aging DC Guide %",
+        "Add Support %",
+        "Proposed Unit Price", "Total Amount", "Proposed DC %",
+        "Stock NSW", "Stock QLD", "Stock VIC", "Stock WA",
+        "Remark",
     ]
     ws2.append(headers2)
     for c, _ in enumerate(headers2, start=1):
@@ -10609,6 +10614,7 @@ def api_orders_list_excel():
             curp_px  = _f(ln.get("current_price"))
             cur_amt  = _f(ln.get("current_amount")) or (curp_px * qty)
             tot_amt  = _f(ln.get("total_amount"))
+            prop_px = _f(ln.get("proposed_price"))
             ws2.append([
                 order_no,
                 _do_parts[0], _do_parts[1], _do_parts[2],
@@ -10631,24 +10637,40 @@ def api_orders_list_excel():
                 ln.get("load_speed") or "",
                 ln.get("plant") or ln.get("plant_override") or "",
                 round(list_px, 2),
+                _f(ln.get("base_dc")),
                 _f(ln.get("current_dc")),
                 round(curp_px, 2),
                 round(cur_amt, 2),
+                _f(ln.get("mth_dc")),
+                _f(ln.get("vol_dc")),
+                _f(ln.get("add_dc")),
+                _f(ln.get("aging_dc")),
                 _f(ln.get("add_support")),
+                round(prop_px, 2) if prop_px else "",
                 round(tot_amt, 2),
                 _f(ln.get("proposed_dc")),
+                ln.get("stock_nsw") or "",
+                ln.get("stock_qld") or "",
+                ln.get("stock_vic") or "",
+                ln.get("stock_wa")  or "",
+                (ln.get("remark") or "")[:500],
             ])
     # Widen the context columns; keep numeric + DO columns compact.
-    #   1   = Order #                        (wide)
-    #   2-6 = DO 1..5                        (narrow, 14 chars is plenty)
-    #   8   = BDE                            (wide)
-    #   11  = Sold-to Name                   (wide)
-    #   13  = Ship-to Name                   (wide)
-    #   19-21 = Product Name / Pattern / L-S (wide)
+    #   1    = Order #                        (wide)
+    #   2-6  = DO 1..5                        (narrow)
+    #   8    = BDE                            (wide)
+    #   11   = Sold-to Name                   (wide)
+    #   13   = Ship-to Name                   (wide)
+    #   19-21= Product Name / Pattern / L-S   (wide)
+    #   40   = Remark (last column)           (wider still)
     _wide_cols = {1, 8, 11, 13, 19, 20, 21}
     for c in range(1, len(headers2) + 1):
-        ws2.column_dimensions[get_column_letter(c)].width = \
-            22 if c in _wide_cols else 13
+        if c == len(headers2):
+            ws2.column_dimensions[get_column_letter(c)].width = 50
+        elif c in _wide_cols:
+            ws2.column_dimensions[get_column_letter(c)].width = 22
+        else:
+            ws2.column_dimensions[get_column_letter(c)].width = 13
     # Freeze the header row so the 20+ columns stay oriented while
     # scrolling a long "Lines" sheet (typically 10-50 rows per order).
     ws2.freeze_panes = "A2"
