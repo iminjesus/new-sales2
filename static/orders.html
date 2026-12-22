@@ -1219,6 +1219,24 @@
     body.print-customer tr.total-row.summary-row.inc-gst-row {
       display: none !important;
     }
+    /* Dec-22 user ask: when no payment method is ticked (dealer pays
+       on terms, not Cash / Credit Card) the Phone No / Payment Terms
+       / Mobile / Payment Method block on the Customer PDF is just
+       filler.  Hide the four rows so the lines table + totals block
+       flow up into the saved space -- usually enough to recover the
+       half-page gap the operator saw.  Rows are tagged .hide-nopay
+       in HTML; this class is added to <body> by the beforeprint
+       handler only when payCOD + payCC checkboxes are both false. */
+    body.print-customer.no-payment-selected .hide-nopay {
+      display: none !important;
+    }
+    /* Dec-22 user ask fallback: if a gap still appears, make sure
+       the lines-table HEADER + its first data row stay together --
+       they move to page 2 as a unit rather than stranding the
+       header at the bottom of page 1.  "No / M-Code / Qty / Size…"
+       header without any data row below reads badly on paper. */
+    body.print-customer table.lines thead { break-after: avoid; page-break-after: avoid; }
+    body.print-customer table.lines tbody tr:first-child { break-before: avoid; page-break-before: avoid; }
     /* .customer-only is hidden by default (both on screen and on
        the regular print path) and only reveals when the body
        carries .print-customer. */
@@ -1904,8 +1922,13 @@
           </div>
         </div>
 
-        <div class="lbl full-row">Phone No (Email)</div>
-        <div class="val full-row"><input id="phone_email" placeholder="—"/></div>
+        <!-- Dec-22 user ask: tag Phone / Payment Terms / Mobile /
+             Payment Method rows with .hide-nopay so the Customer PDF
+             drops them when neither Cash NOR Credit Card is checked
+             (= dealer pays on terms, so the bank + card block on the
+             customer copy is just filler eating a vertical half-page). -->
+        <div class="lbl full-row hide-nopay">Phone No (Email)</div>
+        <div class="val full-row hide-nopay"><input id="phone_email" placeholder="—"/></div>
 
         <!-- Nov-17 user ask: show the Sold-to's SAP Terms of Payment
              code (ZB00 / ZB30 / etc.) so CS can confirm the agreed
@@ -1913,12 +1936,12 @@
              /api/orders/customer (payment_terms field) when a Sold-to
              is picked; read-only -- editing is a Customer-Master job,
              not an SPRF one. -->
-        <div class="lbl full-row">Payment Terms</div>
-        <div class="val full-row"><input id="payment_terms" placeholder="—" readonly
+        <div class="lbl full-row hide-nopay">Payment Terms</div>
+        <div class="val full-row hide-nopay"><input id="payment_terms" placeholder="—" readonly
              title="SAP Terms of Payment -- read-only; edit in Customer Master"/></div>
 
-        <div class="lbl full-row">Mobile Number</div>
-        <div class="val full-row"><input id="mobile" placeholder="—"/></div>
+        <div class="lbl full-row hide-nopay">Mobile Number</div>
+        <div class="val full-row hide-nopay"><input id="mobile" placeholder="—"/></div>
 
         <div class="lbl full-row hide-cust">Rebate-able <span style="color:#dc2626;font-weight:800">*</span></div>
         <div class="val full-row hide-cust" style="padding:0">
@@ -1981,8 +2004,8 @@
              via height:100% so each table-row visually fills one
              subgrid row, keeping the two panes level all the way
              to the bottom of the Customer Details band. -->
-        <div class="lbl full-row" id="paymentMethodLbl" style="grid-row: span 2">Payment Method</div>
-        <div id="paymentMethodBlock" class="val full-row" style="padding:0;grid-row: span 2">
+        <div class="lbl full-row hide-nopay" id="paymentMethodLbl" style="grid-row: span 2">Payment Method</div>
+        <div id="paymentMethodBlock" class="val full-row hide-nopay" style="padding:0;grid-row: span 2">
           <table style="width:100%;border-collapse:collapse;border:none;font-size:12.5px;height:100%">
             <tr>
               <td style="width:140px;padding:8px 10px;background:#f8fafc;border-right:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;vertical-align:middle">
@@ -8725,12 +8748,23 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
   const prevTitle = document.title;
   document.title = pdfName || prevTitle;
 
+  /* Dec-22 user ask: when no Cash / Credit Card is ticked, drop the
+     four payment-related rows (Phone No, Payment Terms, Mobile,
+     Payment Method) from the Customer PDF.  Dealer pays on terms →
+     the bank + card block is filler eating a half-page vertical gap
+     the operator complained about.  Toggled via body class so the
+     CSS .hide-nopay rules fire only on this print. */
+  const cashOn = !!document.getElementById("payCOD")?.checked;
+  const ccOn   = !!document.getElementById("payCC")?.checked;
+  const hidePayment = !cashOn && !ccOn;
   const removeClass = () => {
     document.body.classList.remove("print-customer");
+    document.body.classList.remove("no-payment-selected");
     document.title = prevTitle;
     window.removeEventListener("afterprint", removeClass);
   };
   document.body.classList.add("print-customer");
+  if (hidePayment) document.body.classList.add("no-payment-selected");
   window.addEventListener("afterprint", removeClass);
   window.print();
 });
