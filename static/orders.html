@@ -8939,17 +8939,19 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
     // Belt-and-braces: force the empty tfoot out of flow entirely.
     _state.tfootDisplayWas = tfoot.style.display;
     tfoot.style.display = "none";
-    // Dec-22 part-9: chain all summary rows except the last so the
-    // Subtotal -> Total inc GST -> (Freight) -> (Interstate) ->
-    // Grand Total block stays cohesive.  If the block won't fit on
-    // page 1 with the lines above it, Chrome moves the whole block
-    // to page 2 together (where it lands under the repeated thead,
-    // per operator's spec).  Same chain for Internal and Customer
-    // paths; the difference between the two is now handled only by
-    // the dynamic zoom formula above.
-    for (let i = 0; i < movedRows.length - 1; i++) {
-      movedRows[i].style.pageBreakAfter = "avoid";
-      movedRows[i].style.breakAfter     = "avoid";
+    // Dec-22 part-10: chain only for Internal copy.  Customer PDF
+    // path lets Chrome paginate naturally -- every chain attempt so
+    // far has either forced the whole totals block to page 2 (big
+    // gap) or orphaned a single row.  Without chain, Chrome breaks
+    // where it has room; if the totals + line fit on page 1 they
+    // stay on page 1; if they don't, Chrome breaks between them
+    // without forcing a half-page push.
+    const isCustomer = document.body.classList.contains("print-customer");
+    if (!isCustomer) {
+      for (let i = 0; i < movedRows.length - 1; i++) {
+        movedRows[i].style.pageBreakAfter = "avoid";
+        movedRows[i].style.breakAfter     = "avoid";
+      }
     }
 
     // ─── Dynamic zoom: measure content vs. page and compute scale
@@ -8988,25 +8990,19 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
 
       const scaleH = naturalH > 0 ? pageHpx / naturalH : 1;
       const scaleW = naturalW > 0 ? pageWpx / naturalW : 1;
-      let scale;
       if (isCustomerPdf) {
-        // Dec-22 part-9: operator's clarified ask:
-        //   (1) Prefer ONE page -- items + totals together.
-        //   (2) If content is too tall to fit at a still-readable
-        //       font, let it spill onto page 2 -- totals as a
-        //       cohesive block, thead repeated.
-        //
-        // Fit BOTH axes with 7% safety margin so sub-pixel padding
-        // can't push content past page 1 by a few px.  Floor at 0.65
-        // gives ~7-8 pt font; if even that's too tall to fit, Chrome
-        // naturally paginates (floor doesn't allow more shrinking).
-        // Content that fits at zoom > 0.80 stays at large natural
-        // scale; content that doesn't fit shrinks down to 0.65 min.
-        scale = Math.max(0.65, Math.min(1.0, scaleH, scaleW) * 0.93);
+        // Dec-22 part-10: skip the dynamic zoom override entirely
+        // for the Customer PDF path.  Every iteration of the dynamic
+        // calc created pagination weirdness (totals pushed to page 2
+        // despite content fitting, Grand Total orphan, etc.).  Let
+        // CSS `.wrap { zoom: 0.80 }` be the sole sizing decision and
+        // let Chrome paginate naturally from there.  Restore the
+        // on-page inline zoom to empty so CSS wins.
+        wrap.style.zoom = "";
       } else {
-        scale = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
+        const scale = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
+        wrap.style.zoom = String(scale);
       }
-      wrap.style.zoom = String(scale);
     }
   });
 
