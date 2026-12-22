@@ -3203,6 +3203,16 @@ def _stock_report_rows_for_suggest():
             return None
     except Exception:
         return None
+    # Dec-22 user ask: surface Load Index + Speed Rating (e.g. "91H",
+    # "107T") on each suggest row so the SPRF popover can show it next
+    # to the size.  The LI/SS lives in Stock Report Sheet2 and is
+    # already cached by _stock_report_load_speed_lookup(); grab the
+    # whole {m_code: load_speed} map once here and attach per row below.
+    _ls_lookup = {}
+    try:
+        _ls_lookup = _stock_report_load_speed_lookup() or {}
+    except Exception:
+        _ls_lookup = {}
     seen = {}
     for r in rows:
         if not isinstance(r, dict):
@@ -3307,6 +3317,11 @@ def _stock_report_rows_for_suggest():
             "brand":        _brand,
             "product_name": _prod,
             "pattern":      _pat,
+            # Dec-22: Load Index + Speed Rating ("91H", "107T",
+            # "148/145L") from Stock Report Sheet2.  Blank when the
+            # workbook doesn't carry a value for this m_code -- the
+            # frontend's _matParts just skips the segment.
+            "load_speed":   _ls_lookup.get(mc, ""),
             # Oct-21: OPE / Fade-Out status and per-state stock for the
             # SPRF popover.
             "sku_status":   _sku_status,
