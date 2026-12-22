@@ -9001,15 +9001,18 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
       const scaleW = naturalW > 0 ? pageWpx / naturalW : 1;
       let scale;
       if (isCustomerPdf) {
-        // Dec-22 part-6: fit BOTH axes on one landscape page.  Floor
-        // 0.60 keeps the font around 7-8 pt readable; a long order
-        // naturally shrinks to that floor without being forced to
-        // page 2 by zoom alone.  Safety margin widened from 0.97 to
-        // 0.92 (8 % below the exact-fit scale) so a few stray
-        // pixels of unaccounted padding / border / line-leading
-        // can't push the last row (Grand Total) onto page 2 as an
-        // orphan.
-        scale = Math.max(0.60, Math.min(1.0, scaleH, scaleW) * 0.92);
+        // Dec-22 part-7: operator's revised ask -- don't jam content
+        // onto one page.  Prioritise LEGIBLE font; if the content
+        // doesn't fit, let it flow onto page 2 naturally.  Floor
+        // raised to 0.80 so the printed font stays around 9-10 pt
+        // regardless of row count.  Width-only fit (naturally limits
+        // zoom on wide layouts) so the vertical axis is free to
+        // overflow when the order is long.  The totals block stays
+        // together as a cohesive unit via the page-break-after:
+        // avoid chain on movedRows[0..n-2] (set in the loop above)
+        // -- if the totals don't fit on page 1 alongside the lines
+        // they land together on page 2.
+        scale = Math.max(0.80, Math.min(1.0, scaleW) * 0.97);
       } else {
         scale = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
       }
