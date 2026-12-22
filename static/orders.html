@@ -8835,11 +8835,12 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
   // must be reversible via live-DOM operations (toggle display,
   // move nodes back) instead.
   const _state = {
-    tfootHtml:        null,  // tfoot IS safe to innerHTML-restore (no user inputs)
-    hiddenEmptyRows:  null,  // tbody rows we set display:none on
-    movedTfootRows:   null,  // tfoot rows we appended to tbody
-    tfootDisplayWas:  null,  // original inline display on <tfoot>
-    wrapZoomWas:      null,  // original inline zoom on .wrap so afterprint restores it
+    tfootHtml:         null,  // tfoot IS safe to innerHTML-restore (no user inputs)
+    hiddenEmptyRows:   null,  // tbody rows we set display:none on
+    movedTfootRows:    null,  // tfoot rows we appended to tbody
+    tfootDisplayWas:   null,  // original inline display on <tfoot>
+    wrapZoomWas:       null,  // original inline zoom on .wrap so afterprint restores it
+    measureHiddenEls:  null,  // [el, prevDisplay] pairs hidden to get a clean beforeprint measurement
   };
   const _tbody = () => document.querySelector("table.lines tbody");
   const _tfoot = () => document.querySelector("table.lines tfoot");
@@ -8977,16 +8978,43 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
 
     // ─── Dynamic zoom: measure content vs. page and compute scale
     //
-    // The hard-coded zoom values (Internal 0.36, Customer 0.42) in
-    // the stylesheet are a floor that works for ~15-line orders
-    // under the user's Default (~15mm) print margins.  A 25-line
-    // order still overflows; a 3-line order is pointlessly tiny.
-    // Measure the ACTUAL printed content height + width right now
-    // (with empty rows hidden and tfoot rows reparented onto
-    // tbody) and compute a scale factor that fits one A4 page at
-    // the worst-case default margins.  Set the scale as an inline
-    // `zoom` on .wrap — inline wins over the stylesheet, afterprint
-    // restores the previous inline value (usually empty = use CSS).
+    // Dec-22 part-12: beforeprint fires BEFORE @media print CSS is
+    // applied in some Chromium versions, so elements like .pagenav,
+    // .toolbar, #agedStockPanel, .hide-cust / .hide-nopay are STILL
+    // visible when we measure wrap.scrollHeight -- that inflates
+    // naturalH and makes the shrink-to-fit zoom end up too tiny or
+    // the leftover height trigger a spurious page break.  Hide those
+    // non-printing elements inline just for the measurement window,
+    // then restore the inline styles on afterprint.  The per-element
+    // `data-print-hide-prev` attribute stores the previous inline
+    // display so the restore is exact.
+    const _HIDE_FOR_MEASURE = [
+      ".pagenav", ".toolbar",
+      "#agedStockPanel", "#agedStockReopen",
+      "#csPanel", "#bottomApproveBar", ".status",
+      "#modLogWrap", "#modLogLbl",
+      "#approvalPanel", "#approvalPath",
+      "#rejectOverlay", "#approveOverlay", "#mdNoticeOverlay",
+      "#mktPriceOverlay", "#mktCtxMenu", "#oeSearchOverlay",
+    ];
+    const _measureHiddenEls = [];
+    _HIDE_FOR_MEASURE.forEach(sel => {
+      document.querySelectorAll(sel).forEach(el => {
+        _measureHiddenEls.push([el, el.style.display]);
+        el.style.display = "none";
+      });
+    });
+    if (document.body.classList.contains("print-customer")) {
+      // hide-cust and hide-nopay cells only get hidden when the
+      // print media is active; force it via JS so the measurement
+      // reflects the real printed height.
+      document.querySelectorAll(".hide-cust, .hide-nopay").forEach(el => {
+        _measureHiddenEls.push([el, el.style.display]);
+        el.style.display = "none";
+      });
+    }
+    _state.measureHiddenEls = _measureHiddenEls;
+
     const wrap = _wrap();
     if (wrap) {
       _state.wrapZoomWas = wrap.style.zoom;
@@ -9013,15 +9041,14 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
       const scaleW = naturalW > 0 ? pageWpx / naturalW : 1;
       let scale;
       if (isCustomerPdf) {
-        // Dec-22 part-11: operator keeps seeing Chrome push one
-        // summary row onto page 2 when the content barely overflows
-        // page 1 at the fixed CSS zoom (0.80).  Switch strategy:
-        // compute the zoom to fit BOTH axes of the actual measured
-        // content so there's no overflow at all, with a wider
-        // safety margin (0.90 = 10 % headroom) to absorb sub-pixel
-        // padding.  Floor at 0.55 so even a tall order shrinks
-        // enough to land on one page without force-breaking.
-        scale = Math.max(0.55, Math.min(1.0, scaleH, scaleW) * 0.90);
+        // Dec-22 part-12: the measurement loop ABOVE now explicitly
+        // hides pagenav / toolbar / aged panel / hide-cust / hide-
+        // nopay etc. right before reading scrollHeight, so naturalH
+        // is an honest reflection of what the printed Customer PDF
+        // will actually occupy.  With the honest measurement, fit
+        // both axes with 10 % safety margin and a 0.65 floor
+        // (~7-8 pt font).  Short orders stay well above the floor.
+        scale = Math.max(0.65, Math.min(1.0, scaleH, scaleW) * 0.90);
       } else {
         scale = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
       }
@@ -9049,6 +9076,15 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
     if (_state.hiddenEmptyRows) {
       _state.hiddenEmptyRows.forEach(tr => { tr.style.display = ""; });
       _state.hiddenEmptyRows = null;
+    }
+
+    // Restore the inline display on elements we hid purely for the
+    // beforeprint measurement.  The on-screen view resumes as it was.
+    if (_state.measureHiddenEls) {
+      _state.measureHiddenEls.forEach(([el, prev]) => {
+        el.style.display = prev || "";
+      });
+      _state.measureHiddenEls = null;
     }
 
     // Detach the summary rows we reparented onto tbody — they're
