@@ -1230,15 +1230,22 @@
     body.print-customer.no-payment-selected .hide-nopay {
       display: none !important;
     }
-    /* Dec-22 part-3: the earlier `thead { break-after: avoid }` +
-       first-row `break-before: avoid` rules were creating a half-
-       page empty gap when Chromium decided the header couldn't
-       stay with the body as a unit -- it forced the whole table
-       up or down and left the leftover pixels unused.  Removed.
-       The Customer PDF relies on the dynamic zoom + content-flow
-       behaviour instead, which works cleanly once the hidden
-       payment rows + conditional freight/interstate skip shrink
-       the printed content to its natural single-page size. */
+    /* Dec-22 part-4: Chromium was splitting the lines-table between
+       the first data row and the totals block, repeating the thead
+       on page 2 and leaving a half-page empty gap on page 1 -- even
+       when the total content was small enough to fit easily.  Force
+       page-break-inside:avoid on the whole lines table so the table
+       moves as one unit: if everything fits on page 1, no break; if
+       not, the WHOLE table moves to page 2 (operator's explicit ask).
+       Also stop the thead from repeating on page 2 so there's no
+       phantom header row in the gap. */
+    body.print-customer table.lines {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+    body.print-customer table.lines thead {
+      display: table-row-group !important;   /* don't repeat on page 2 */
+    }
     /* .customer-only is hidden by default (both on screen and on
        the regular print path) and only reveals when the body
        carries .print-customer. */
@@ -8936,23 +8943,19 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
     // Belt-and-braces: force the empty tfoot out of flow entirely.
     _state.tfootDisplayWas = tfoot.style.display;
     tfoot.style.display = "none";
-    // Dec-22 revision: previously chained page-break-after:avoid
-    // across EVERY moved summary row to keep the totals block as a
-    // cohesive unit.  That created an all-or-nothing page-break
-    // decision which, on a short Customer PDF (1-3 lines), pushed
-    // the whole block to page 2 and left a half-page gap on
-    // page 1 (operator complaint Dec-22).
-    //
-    // New behaviour: only glue the FINAL two summary rows together
-    // (the row before Grand Total + Grand Total itself) so Chromium
-    // will not strand the Grand Total alone on a fresh page.  The
-    // other summary rows (Subtotal, Total inc GST, optional Freight
-    // / Interstate) flow naturally and break between rows if page 1
-    // is tight, instead of jumping as a block.
-    const n = movedRows.length;
-    if (n >= 2) {
-      movedRows[n - 2].style.pageBreakAfter = "avoid";
-      movedRows[n - 2].style.breakAfter     = "avoid";
+    // Dec-22 part-4: dropped the per-row break-after:avoid chain on
+    // the Customer PDF path.  The CSS rule
+    //     body.print-customer table.lines { page-break-inside: avoid }
+    // handles this at the table level -- either the whole table fits
+    // on one page or it moves to the next page intact, which is the
+    // behaviour the operator explicitly asked for.  Internal path
+    // keeps the chain below.
+    const isCustomer = document.body.classList.contains("print-customer");
+    if (!isCustomer) {
+      for (let i = 0; i < movedRows.length - 1; i++) {
+        movedRows[i].style.pageBreakAfter = "avoid";
+        movedRows[i].style.breakAfter     = "avoid";
+      }
     }
 
     // ─── Dynamic zoom: measure content vs. page and compute scale
