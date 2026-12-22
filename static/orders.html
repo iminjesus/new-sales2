@@ -1230,17 +1230,37 @@
     body.print-customer.no-payment-selected .hide-nopay {
       display: none !important;
     }
-    /* Dec-22 part-9: let the lines-table thead REPEAT on page 2
-       when a long order actually spans two pages -- the operator
-       explicitly asked for the column headers to show again when
-       the totals land on a separate page.  No override on display;
-       Chromium's default `display: table-header-group` already
-       does this. */
-    /* Neutralise the global .meta { page-break-after: avoid } for the
-       Customer PDF path so the meta grid can flow independently. */
+    /* Neutralise the global .meta { page-break-after: avoid } for
+       the Customer PDF path so the meta grid can flow independently. */
     body.print-customer .meta {
       page-break-after: auto !important;
       break-after: auto !important;
+    }
+    /* Dec-22 part-13: trim the Customer-PDF grid rows' vertical
+       footprint.  Each grid row defaults to min-height ~28 px +
+       padding 6-8 px (≈ 42 px per row).  Eight rows of Customer
+       Details + 5 rows of Order Submission = ~550 px just for the
+       grid before the zoom is applied, which pushes content past
+       the one-landscape-page budget.  Halving the padding +
+       dropping the min-height shaves ~15 px per row (120 px
+       total), enough to let the lines + totals fit on one page
+       at a legible zoom. */
+    body.print-customer .meta .grid .lbl,
+    body.print-customer .meta .grid .val {
+      min-height: 0 !important;
+      padding: 2px 6px !important;
+    }
+    body.print-customer .meta .grid .val input,
+    body.print-customer .meta .grid .val textarea {
+      padding: 1px 4px !important;
+      min-height: 0 !important;
+    }
+    /* And trim the lines-table row height too — padding 2px keeps
+       text legible while cutting ~6 px per row. */
+    body.print-customer table.lines thead th,
+    body.print-customer table.lines tbody td,
+    body.print-customer table.lines tfoot td {
+      padding: 2px 4px !important;
     }
     /* .customer-only is hidden by default (both on screen and on
        the regular print path) and only reveals when the body
