@@ -1230,13 +1230,15 @@
     body.print-customer.no-payment-selected .hide-nopay {
       display: none !important;
     }
-    /* Dec-22 user ask fallback: if a gap still appears, make sure
-       the lines-table HEADER + its first data row stay together --
-       they move to page 2 as a unit rather than stranding the
-       header at the bottom of page 1.  "No / M-Code / Qty / Size…"
-       header without any data row below reads badly on paper. */
-    body.print-customer table.lines thead { break-after: avoid; page-break-after: avoid; }
-    body.print-customer table.lines tbody tr:first-child { break-before: avoid; page-break-before: avoid; }
+    /* Dec-22 part-3: the earlier `thead { break-after: avoid }` +
+       first-row `break-before: avoid` rules were creating a half-
+       page empty gap when Chromium decided the header couldn't
+       stay with the body as a unit -- it forced the whole table
+       up or down and left the leftover pixels unused.  Removed.
+       The Customer PDF relies on the dynamic zoom + content-flow
+       behaviour instead, which works cleanly once the hidden
+       payment rows + conditional freight/interstate skip shrink
+       the printed content to its natural single-page size. */
     /* .customer-only is hidden by default (both on screen and on
        the regular print path) and only reveals when the body
        carries .print-customer. */
@@ -8852,6 +8854,26 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
       const freightAmt   = txt("freightChg",    "");
       const interstateAmt= txt("interstateChg", "");
       const finalTotal   = txt("finalTotal",    "0.00");
+      /* Dec-22 user ask: only include the Freight / Interstate rows
+         when the toggles are ON (= Y) AND the amount is non-zero.
+         A dealer paying no freight / no interstate fee shouldn't see
+         two "if any" rows with blank amounts on the invoice -- it
+         reads like placeholders the BDE forgot to fill. */
+      const freightOn    = (document.getElementById("freightFlag")?.value || "").trim().toUpperCase() === "Y";
+      const interstateOn = (document.getElementById("interstateFlag")?.value || "").trim().toUpperCase() === "Y";
+      const _nonzero = s => { const v = parseFloat(String(s).replace(/,/g, "")); return isFinite(v) && v !== 0; };
+      const showFreight    = freightOn    && _nonzero(freightAmt);
+      const showInterstate = interstateOn && _nonzero(interstateAmt);
+      const freightRow = showFreight ? `
+        <tr class="total-row summary-row cust-freight-row">
+          <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Freight Charge (10%) if any</td>
+          <td class="total-cell summary-amt"><div class="totalv">${freightAmt}</div></td>
+        </tr>` : "";
+      const interstateRow = showInterstate ? `
+        <tr class="total-row summary-row cust-interstate-row">
+          <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Interstate Delivery Fee 10% (if any)</td>
+          <td class="total-cell summary-amt"><div class="totalv">${interstateAmt}</div></td>
+        </tr>` : "";
       tfoot.innerHTML = `
         <tr class="total-row cust-subtotal-row">
           <td></td>
@@ -8864,14 +8886,8 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
           <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Total inc GST</td>
           <td class="total-cell summary-amt"><div class="totalv">${totalIncGst}</div></td>
         </tr>
-        <tr class="total-row summary-row cust-freight-row">
-          <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Freight Charge (10%) if any</td>
-          <td class="total-cell summary-amt"><div class="totalv">${freightAmt}</div></td>
-        </tr>
-        <tr class="total-row summary-row cust-interstate-row">
-          <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Interstate Delivery Fee 10% (if any)</td>
-          <td class="total-cell summary-amt"><div class="totalv">${interstateAmt}</div></td>
-        </tr>
+        ${freightRow}
+        ${interstateRow}
         <tr class="total-row summary-row grand-row cust-grand-row">
           <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Total</td>
           <td class="total-cell summary-amt"><div class="totalv">${finalTotal}</div></td>
@@ -8920,14 +8936,23 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
     // Belt-and-braces: force the empty tfoot out of flow entirely.
     _state.tfootDisplayWas = tfoot.style.display;
     tfoot.style.display = "none";
-    // Chain every moved summary row EXCEPT the last with
-    // page-break-after: avoid so Chromium treats the Subtotal /
-    // Total inc GST / Freight / final Total block as a cohesive
-    // unit — either all four land on page 1 or all four move
-    // to page 2 together.
-    for (let i = 0; i < movedRows.length - 1; i++) {
-      movedRows[i].style.pageBreakAfter = "avoid";
-      movedRows[i].style.breakAfter     = "avoid";
+    // Dec-22 revision: previously chained page-break-after:avoid
+    // across EVERY moved summary row to keep the totals block as a
+    // cohesive unit.  That created an all-or-nothing page-break
+    // decision which, on a short Customer PDF (1-3 lines), pushed
+    // the whole block to page 2 and left a half-page gap on
+    // page 1 (operator complaint Dec-22).
+    //
+    // New behaviour: only glue the FINAL two summary rows together
+    // (the row before Grand Total + Grand Total itself) so Chromium
+    // will not strand the Grand Total alone on a fresh page.  The
+    // other summary rows (Subtotal, Total inc GST, optional Freight
+    // / Interstate) flow naturally and break between rows if page 1
+    // is tight, instead of jumping as a block.
+    const n = movedRows.length;
+    if (n >= 2) {
+      movedRows[n - 2].style.pageBreakAfter = "avoid";
+      movedRows[n - 2].style.breakAfter     = "avoid";
     }
 
     // ─── Dynamic zoom: measure content vs. page and compute scale
