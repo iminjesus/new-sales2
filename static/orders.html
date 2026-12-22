@@ -1089,8 +1089,17 @@
   /* Named page for the Customer PDF variant — Chrome drops the
      surrounding ruleset when @page is nested inside @media print,
      so declare it at the top level alongside the default @page.
-     body.print-customer { page: cust-portrait } selects it. */
-  @page cust-portrait { size: A4 portrait; margin: 6mm; }
+     body.print-customer { page: cust-portrait } selects it.
+
+     Dec-22 user ask: the previous portrait + 0.42 zoom combination
+     rendered the text at roughly 4 pt, too small to read on paper.
+     Switch to A4 LANDSCAPE (more horizontal room = less shrinking
+     needed) so the enlarged zoom still fits every column; the ask
+     explicitly accepts multi-page output in exchange for legible
+     font.  Rule name is kept as "cust-portrait" for rename-safety
+     with any downstream reader; the actual orientation is set by
+     `size: A4 landscape`. */
+  @page cust-portrait { size: A4 landscape; margin: 6mm; }
   body.print-customer { page: cust-portrait; }
   @media print {
     body { background: #fff !important; }
@@ -1371,11 +1380,15 @@
          paper — compact but legible. */
       zoom: 0.36;
     }
-    /* Customer PDF carries much less content (portrait, 9 visible
-       columns, no Base DC / Rebate / Reason block, no SOVD strip)
-       so it can afford a less aggressive zoom while still fitting
-       10-15 lines on a single portrait page. */
-    body.print-customer .wrap { zoom: 0.42; }
+    /* Customer PDF — Dec-22 user ask: text was unreadable (~4 pt at
+       the previous 0.42 zoom on A4 portrait).  Switch the page to
+       A4 LANDSCAPE (declared above) and bump the zoom to 0.80 so
+       the source 12 px cells render at ~9-10 px / ~7-8 pt on paper,
+       roughly double the previous size.  Side effect: a tall order
+       (say 15+ lines) may now spill to a second landscape page
+       instead of fitting on one portrait page -- the ask explicitly
+       prefers legibility over single-page output. */
+    body.print-customer .wrap { zoom: 0.80; }
     /* Kill the on-screen minimum so the lines table can shrink into
        whatever the zoomed page allows without introducing an internal
        horizontal scroll. */
