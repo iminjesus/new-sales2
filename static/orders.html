@@ -8701,8 +8701,14 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
   let n = 1;
   if (shipTo) {
     try {
+      // Scope the counter to (sold_to, ship_to) so the same ship_to
+      // under a different sold_to billing parent gets its own
+      // independent _1 / _2 / _3 sequence.
+      const qs = new URLSearchParams();
+      qs.set("ship_to", shipTo);
+      if (soldTo) qs.set("sold_to", soldTo);
       const r = await fetch(
-        `/api/orders/count_today_for_ship_to?ship_to=${encodeURIComponent(shipTo)}`,
+        `/api/orders/count_today_for_ship_to?${qs}`,
         { credentials: "same-origin", cache: "no-store" });
       if (r.ok) {
         const j = await r.json();

@@ -4101,15 +4101,18 @@ def api_orders_aged_stock_at_state():
 @app.get("/api/orders/count_today_for_ship_to")
 def api_orders_count_today_for_ship_to():
     """Dec-22 user ask: Customer-PDF filename needs to carry a
-    per-ship-to sequence number that increments when the same dealer
-    submits multiple orders on one day.  This endpoint returns the
-    count of already-submitted orders for ``ship_to`` dated today
-    (Sydney local time); the SPRF form then uses that count + 1 as
-    the filename's trailing index so each PDF is uniquely named.
+    per-dealer sequence number that increments when the same
+    (sold_to, ship_to) combination submits multiple orders on one
+    day.  Dec-22 part-2: scope must be (sold_to, ship_to), not just
+    ship_to alone -- the same ship_to code can sit under different
+    sold_to billing parents (e.g. a multi-chain dealer servicing two
+    sold_to accounts), and the counter should be per-pair so each
+    sold_to's PDF stream is independent.
 
     Drafts (status 'temp'), rejects and prior-day orders don't count.
     """
     ship_to = (request.args.get("ship_to") or "").strip()
+    sold_to = (request.args.get("sold_to") or "").strip()
     if not ship_to:
         return jsonify({"count": 0})
     conn = get_connection()
@@ -4119,13 +4122,20 @@ def api_orders_count_today_for_ship_to():
         # session timezone is pinned to Sydney in the connection
         # bootstrap, so no extra TZ math needed here.  Exclude the
         # 'temp' draft rows so pending autosaves don't inflate the
-        # counter.
+        # counter.  sold_to filter is only added when the caller
+        # supplied one (empty sold_to falls back to the legacy
+        # ship_to-only count so no caller breaks).
+        where = ["ship_to = %s",
+                 "DATE(submitted_at) = CURDATE()",
+                 "(needs_mgmt_approval IS NULL OR needs_mgmt_approval <> 'temp')"]
+        params = [ship_to]
+        if sold_to:
+            where.append("sold_to = %s")
+            params.append(sold_to)
         cur.execute(
-            "SELECT COUNT(*) FROM submitted_orders "
-            "WHERE ship_to = %s "
-            "  AND DATE(submitted_at) = CURDATE() "
-            "  AND (needs_mgmt_approval IS NULL OR needs_mgmt_approval <> 'temp')",
-            (ship_to,),
+            "SELECT COUNT(*) FROM submitted_orders WHERE "
+            + " AND ".join(where),
+            tuple(params),
         )
         n = int((cur.fetchone() or [0])[0])
     except Exception:
