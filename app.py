@@ -4098,6 +4098,47 @@ def api_orders_aged_stock_at_state():
     })
 
 
+@app.get("/api/orders/count_today_for_ship_to")
+def api_orders_count_today_for_ship_to():
+    """Dec-22 user ask: Customer-PDF filename needs to carry a
+    per-ship-to sequence number that increments when the same dealer
+    submits multiple orders on one day.  This endpoint returns the
+    count of already-submitted orders for ``ship_to`` dated today
+    (Sydney local time); the SPRF form then uses that count + 1 as
+    the filename's trailing index so each PDF is uniquely named.
+
+    Drafts (status 'temp'), rejects and prior-day orders don't count.
+    """
+    ship_to = (request.args.get("ship_to") or "").strip()
+    if not ship_to:
+        return jsonify({"count": 0})
+    conn = get_connection()
+    cur  = conn.cursor()
+    try:
+        # DATE(submitted_at) compared against CURDATE() — MySQL's
+        # session timezone is pinned to Sydney in the connection
+        # bootstrap, so no extra TZ math needed here.  Exclude the
+        # 'temp' draft rows so pending autosaves don't inflate the
+        # counter.
+        cur.execute(
+            "SELECT COUNT(*) FROM submitted_orders "
+            "WHERE ship_to = %s "
+            "  AND DATE(submitted_at) = CURDATE() "
+            "  AND (needs_mgmt_approval IS NULL OR needs_mgmt_approval <> 'temp')",
+            (ship_to,),
+        )
+        n = int((cur.fetchone() or [0])[0])
+    except Exception:
+        n = 0
+    finally:
+        try: cur.close()
+        except: pass
+        try: conn.close()
+        except: pass
+    return jsonify({"count": n})
+
+
+
 @app.get("/api/orders/blocked_summary")
 def api_orders_blocked_summary():
     """Compact blocked-stock breakdown for ONE m_code across all four

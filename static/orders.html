@@ -8676,9 +8676,52 @@ $("#btnAddRow").addEventListener("click", addRow);
    requester, modlog, reason), then fires window.print().  The
    `afterprint` event hook removes the class so the on-screen view
    isn't permanently altered. */
-document.getElementById("btnCustomerPdf")?.addEventListener("click", () => {
+document.getElementById("btnCustomerPdf")?.addEventListener("click", async () => {
+  /* Dec-22 user ask: name the downloaded PDF so the dealer and the
+     SPRF can be identified at a glance.  Shape:
+          (sold_to_code)-(sold_to_name)-(ship_to_code)-(ship_to_name)_YYYYMMDD_N
+     N = (count of today's submitted orders for this ship_to) + 1,
+     fetched from /api/orders/count_today_for_ship_to so a dealer
+     with three orders on the same day gets _1 / _2 / _3 as distinct
+     filenames instead of Chrome's own "(1)(2)(3)" clobber suffix.
+     When sold_to_name == ship_to_name (direct-sell dealer) the
+     ship_to_name chunk is dropped per the operator spec. */
+  const _san = s => String(s || "").trim()
+                      .replace(/[\/\\:*?"<>|]+/g, " ")     // filesystem-illegal
+                      .replace(/\s+/g, " ")
+                      .trim();
+  const soldTo     = _san(document.getElementById("sold_to")?.value);
+  const soldToName = _san(document.getElementById("sold_to_name")?.value);
+  const shipTo     = _san(document.getElementById("ship_to")?.value);
+  const shipToName = _san(document.getElementById("ship_to_name")?.value);
+  const today = new Date();
+  const ymd = today.getFullYear()
+            + String(today.getMonth() + 1).padStart(2, "0")
+            + String(today.getDate()).padStart(2, "0");
+  let n = 1;
+  if (shipTo) {
+    try {
+      const r = await fetch(
+        `/api/orders/count_today_for_ship_to?ship_to=${encodeURIComponent(shipTo)}`,
+        { credentials: "same-origin", cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        n = (parseInt(j.count || 0, 10) || 0) + 1;
+      }
+    } catch (_e) { /* fall through with n = 1 */ }
+  }
+  const sameName = soldToName && shipToName
+    && soldToName.toUpperCase() === shipToName.toUpperCase();
+  const pieces = [soldTo, soldToName, shipTo];
+  if (!sameName && shipToName) pieces.push(shipToName);
+  const base = pieces.filter(Boolean).join("-");
+  const pdfName = `${base}_${ymd}_${n}`;
+  const prevTitle = document.title;
+  document.title = pdfName || prevTitle;
+
   const removeClass = () => {
     document.body.classList.remove("print-customer");
+    document.title = prevTitle;
     window.removeEventListener("afterprint", removeClass);
   };
   document.body.classList.add("print-customer");
@@ -8873,25 +8916,31 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", () => {
       const naturalW = wrap.scrollWidth;
 
       // Target one A4 page under the worst-case Default (~15mm)
-      // margins.  Portrait for Customer PDF, landscape for
-      // Internal.  CSS px at 96 dpi:
+      // margins.  Dec-22: Customer PDF is now LANDSCAPE (was portrait);
+      // swap the axes so the shrink-to-fit math knows the right page
+      // shape.  Internal copy stays landscape.  CSS px at 96 dpi:
       //   A4 landscape content area = 297-30 × 210-30 mm
       //                             = 267 × 180 mm
       //                             = 1009 × 680 px
-      //   A4 portrait  content area = 210-30 × 297-30 mm
-      //                             = 180 × 267 mm
-      //                             =  680 × 1009 px
-      const pageHpx = isCustomerPdf ? 1009 : 680;
-      const pageWpx = isCustomerPdf ?  680 : 1009;
+      const pageHpx = 680;         // both Customer + Internal: landscape
+      const pageWpx = 1009;
 
-      // Scale to fit both axes.  Cap at 1.0 (don't zoom in on
-      // short orders).  Floor at 0.18 so an absurdly long order
-      // doesn't shrink to illegibility — if even that doesn't
-      // fit, let Chromium split normally.  3% safety margin
-      // soaks up sub-pixel rendering jitter.
-      const scaleH = naturalH > 0 ? pageHpx / naturalH : 1;
+      // Scale to fit WIDTH only on the Customer PDF -- the operator
+      // explicitly accepted multi-page output (끝에 '길어져도 되니
+      // 글씨 2배 이상 크게') so vertical overflow flows onto page 2
+      // instead of shrinking the font below ~7-8 pt.  Internal copy
+      // still fits-to-single-page as before.
+      // Floor at 0.72 on Customer PDF so even an unexpectedly
+      // wide row (long product name / pattern) still leaves the
+      // text ~7 pt readable.  3% safety margin for sub-pixel jitter.
       const scaleW = naturalW > 0 ? pageWpx / naturalW : 1;
-      const scale  = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
+      let scale;
+      if (isCustomerPdf) {
+        scale = Math.max(0.72, Math.min(1.0, scaleW) * 0.97);
+      } else {
+        const scaleH = naturalH > 0 ? pageHpx / naturalH : 1;
+        scale = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
+      }
       wrap.style.zoom = String(scale);
     }
   });
