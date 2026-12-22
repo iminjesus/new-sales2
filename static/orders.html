@@ -1230,25 +1230,14 @@
     body.print-customer.no-payment-selected .hide-nopay {
       display: none !important;
     }
-    /* Dec-22 part-5: the earlier `page-break-inside: avoid` on the
-       lines table combined with `.meta { page-break-after: avoid }`
-       created a worst-of-both-worlds pageing: Chromium decided the
-       meta + table couldn't fit as one unit on page 1 and shoved
-       BOTH to page 2, leaving a huge empty page 1.  Remove the
-       force-group rules; the dynamic zoom (adjusted below to fit
-       both axes) now makes the whole Customer PDF fit on one
-       landscape page in the common case so no page break is
-       needed at all.  Only stop the thead from repeating on page 2
-       (for the rare long-order case where content truly spans two
-       pages) -- a phantom thead row in the middle looks worse than
-       no thead at all. */
-    body.print-customer table.lines thead {
-      display: table-row-group !important;
-    }
+    /* Dec-22 part-9: let the lines-table thead REPEAT on page 2
+       when a long order actually spans two pages -- the operator
+       explicitly asked for the column headers to show again when
+       the totals land on a separate page.  No override on display;
+       Chromium's default `display: table-header-group` already
+       does this. */
     /* Neutralise the global .meta { page-break-after: avoid } for the
-       Customer PDF path.  Without this, Chrome tries to keep .meta
-       glued to the lines table that follows and pushes both to
-       page 2 when the glue + height math disagrees. */
+       Customer PDF path so the meta grid can flow independently. */
     body.print-customer .meta {
       page-break-after: auto !important;
       break-after: auto !important;
@@ -8950,14 +8939,14 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
     // Belt-and-braces: force the empty tfoot out of flow entirely.
     _state.tfootDisplayWas = tfoot.style.display;
     tfoot.style.display = "none";
-    // Dec-22 part-6: previously removed the whole chain on the
-    // Customer PDF path but that caused the Grand Total to orphan
-    // onto page 2 alone when the rest fit on page 1.  Put the chain
-    // back for ALL summary rows except the last -- Chrome then treats
+    // Dec-22 part-9: chain all summary rows except the last so the
     // Subtotal -> Total inc GST -> (Freight) -> (Interstate) ->
-    // Grand Total as a unit; if even one can't fit on page 1, the
-    // whole stack moves to page 2 together instead of orphaning the
-    // last row.  Internal path keeps the same behaviour.
+    // Grand Total block stays cohesive.  If the block won't fit on
+    // page 1 with the lines above it, Chrome moves the whole block
+    // to page 2 together (where it lands under the repeated thead,
+    // per operator's spec).  Same chain for Internal and Customer
+    // paths; the difference between the two is now handled only by
+    // the dynamic zoom formula above.
     for (let i = 0; i < movedRows.length - 1; i++) {
       movedRows[i].style.pageBreakAfter = "avoid";
       movedRows[i].style.breakAfter     = "avoid";
@@ -9001,18 +8990,19 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
       const scaleW = naturalW > 0 ? pageWpx / naturalW : 1;
       let scale;
       if (isCustomerPdf) {
-        // Dec-22 part-7: operator's revised ask -- don't jam content
-        // onto one page.  Prioritise LEGIBLE font; if the content
-        // doesn't fit, let it flow onto page 2 naturally.  Floor
-        // raised to 0.80 so the printed font stays around 9-10 pt
-        // regardless of row count.  Width-only fit (naturally limits
-        // zoom on wide layouts) so the vertical axis is free to
-        // overflow when the order is long.  The totals block stays
-        // together as a cohesive unit via the page-break-after:
-        // avoid chain on movedRows[0..n-2] (set in the loop above)
-        // -- if the totals don't fit on page 1 alongside the lines
-        // they land together on page 2.
-        scale = Math.max(0.80, Math.min(1.0, scaleW) * 0.97);
+        // Dec-22 part-9: operator's clarified ask:
+        //   (1) Prefer ONE page -- items + totals together.
+        //   (2) If content is too tall to fit at a still-readable
+        //       font, let it spill onto page 2 -- totals as a
+        //       cohesive block, thead repeated.
+        //
+        // Fit BOTH axes with 7% safety margin so sub-pixel padding
+        // can't push content past page 1 by a few px.  Floor at 0.65
+        // gives ~7-8 pt font; if even that's too tall to fit, Chrome
+        // naturally paginates (floor doesn't allow more shrinking).
+        // Content that fits at zoom > 0.80 stays at large natural
+        // scale; content that doesn't fit shrinks down to 0.65 min.
+        scale = Math.max(0.65, Math.min(1.0, scaleH, scaleW) * 0.93);
       } else {
         scale = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
       }
