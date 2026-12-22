@@ -3205,14 +3205,31 @@ def _stock_report_rows_for_suggest():
         return None
     # Dec-22 user ask: surface Load Index + Speed Rating (e.g. "91H",
     # "107T") on each suggest row so the SPRF popover can show it next
-    # to the size.  The LI/SS lives in Stock Report Sheet2 and is
-    # already cached by _stock_report_load_speed_lookup(); grab the
-    # whole {m_code: load_speed} map once here and attach per row below.
+    # to the size.  Primary source is Stock Report Sheet2 via
+    # _stock_report_load_speed_lookup().  Dec-22 part-2: that lookup
+    # returns empty on some deployments (missing Sheet2 column), so
+    # also prepare a regex fallback that extracts "91H" / "107T" /
+    # "148/145L" from any text field on the raw row.
     _ls_lookup = {}
     try:
         _ls_lookup = _stock_report_load_speed_lookup() or {}
     except Exception:
         _ls_lookup = {}
+    import re as _re_ls_fallback
+    # Matches tokens like "91V", "148/145L", "125/123J" when standing
+    # as their own whitespace-delimited chunk.  Keyed to avoid false
+    # hits on plant codes (42R0, 42R4) or SAP material codes.
+    _LS_RE = _re_ls_fallback.compile(
+        r"(?:^|[\s,;|])(\d{2,3}(?:/\d{2,3})?[A-Z])(?:$|[\s,;|])"
+    )
+    def _extract_ls(row_dict):
+        for v in row_dict.values():
+            if v is None: continue
+            s = str(v).strip()
+            if not s: continue
+            m = _LS_RE.search(" " + s + " ")
+            if m: return m.group(1)
+        return ""
     seen = {}
     for r in rows:
         if not isinstance(r, dict):
@@ -3318,10 +3335,12 @@ def _stock_report_rows_for_suggest():
             "product_name": _prod,
             "pattern":      _pat,
             # Dec-22: Load Index + Speed Rating ("91H", "107T",
-            # "148/145L") from Stock Report Sheet2.  Blank when the
-            # workbook doesn't carry a value for this m_code -- the
-            # frontend's _matParts just skips the segment.
-            "load_speed":   _ls_lookup.get(mc, ""),
+            # "148/145L").  Primary source Stock Report Sheet2 via
+            # _ls_lookup; fallback regex-scans every text field on the
+            # raw row so a Spec / Tyre Spec / Full Description column
+            # carrying "91V" still populates the value even when
+            # Sheet2 doesn't resolve.
+            "load_speed":   (_ls_lookup.get(mc) or _extract_ls(r) or ""),
             # Oct-21: OPE / Fade-Out status and per-state stock for the
             # SPRF popover.
             "sku_status":   _sku_status,
