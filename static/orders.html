@@ -2785,9 +2785,16 @@ async function suggestMaterial(q){
   // "1016533" or "HK" still narrows the list.
   const strip     = s => String(s || "").toLowerCase().replace(/[\s/,.\-'&+()]/g, '');
   const digitsOnly = s => String(s || "").replace(/[^0-9]/g, '');
+  // Dec-22 user ask: surface the Load Index + Speed Rating (e.g.
+  // "91H", "107T", "148/145L") alongside the size so the operator can
+  // distinguish two same-size SKUs by their LI/SS while skimming the
+  // dropdown.  Placed right after description so the eye reads
+  // size -> LI/SS -> pattern -> product -> brand -> M-Code, matching
+  // the SPRF line table's left-to-right column order.
   const parts = r => {
     const bits = [];
     if (r.description)  bits.push(r.description);
+    if (r.load_speed)   bits.push(r.load_speed);
     if (r.pattern)      bits.push(r.pattern);
     if (r.product_name) bits.push(r.product_name);
     if (r.brand)        bits.push(r.brand);
@@ -2797,6 +2804,7 @@ async function suggestMaterial(q){
   const partsRaw = r => {
     const bits = [];
     if (r.description)  bits.push(strip(r.description));
+    if (r.load_speed)   bits.push(r.load_speed);
     if (r.pattern)      bits.push(r.pattern);
     if (r.product_name) bits.push(r.product_name);
     if (r.brand)        bits.push(r.brand);
@@ -2855,8 +2863,12 @@ async function suggestMaterial(q){
 const _matPopoverState = { rows: [], idx: -1, input: null, tr: null };
 
 function _matParts(r){
+  // Dec-22 user ask: LI/SS (load_speed, e.g. "91H", "107T") rendered
+  // between size and pattern so the popover reads left-to-right the
+  // same way the SPRF line table does.
   const bits = [];
   if (r.description)  bits.push(r.description);
+  if (r.load_speed)   bits.push(r.load_speed);
   if (r.pattern)      bits.push(r.pattern);
   if (r.product_name) bits.push(r.product_name);
   if (r.brand)        bits.push(r.brand);
