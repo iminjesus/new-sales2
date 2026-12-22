@@ -8761,7 +8761,8 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
     || document.getElementById("order_no")?.value
     || ""
   );
-  const prefix = orderNo ? `[${orderNo}] ` : "";
+  // Prefix format: "SPRF[261222_015Y] " (operator's Dec-22 clarification)
+  const prefix = orderNo ? `SPRF[${orderNo}] ` : "SPRF ";
   const pdfName = `${prefix}${base}_${ymd}_${n}`;
   const prevTitle = document.title;
   document.title = pdfName || prevTitle;
@@ -9010,19 +9011,21 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
 
       const scaleH = naturalH > 0 ? pageHpx / naturalH : 1;
       const scaleW = naturalW > 0 ? pageWpx / naturalW : 1;
+      let scale;
       if (isCustomerPdf) {
-        // Dec-22 part-10: skip the dynamic zoom override entirely
-        // for the Customer PDF path.  Every iteration of the dynamic
-        // calc created pagination weirdness (totals pushed to page 2
-        // despite content fitting, Grand Total orphan, etc.).  Let
-        // CSS `.wrap { zoom: 0.80 }` be the sole sizing decision and
-        // let Chrome paginate naturally from there.  Restore the
-        // on-page inline zoom to empty so CSS wins.
-        wrap.style.zoom = "";
+        // Dec-22 part-11: operator keeps seeing Chrome push one
+        // summary row onto page 2 when the content barely overflows
+        // page 1 at the fixed CSS zoom (0.80).  Switch strategy:
+        // compute the zoom to fit BOTH axes of the actual measured
+        // content so there's no overflow at all, with a wider
+        // safety margin (0.90 = 10 % headroom) to absorb sub-pixel
+        // padding.  Floor at 0.55 so even a tall order shrinks
+        // enough to land on one page without force-breaking.
+        scale = Math.max(0.55, Math.min(1.0, scaleH, scaleW) * 0.90);
       } else {
-        const scale = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
-        wrap.style.zoom = String(scale);
+        scale = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
       }
+      wrap.style.zoom = String(scale);
     }
   });
 
