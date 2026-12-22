@@ -8749,7 +8749,20 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
   const pieces = [soldTo, soldToName, shipTo];
   if (!sameName && shipToName) pieces.push(shipToName);
   const base = pieces.filter(Boolean).join("-");
-  const pdfName = `${base}_${ymd}_${n}`;
+  // Dec-22 user ask: prefix the filename with the Order Number in
+  // square brackets so a glance at the Downloads folder tells the
+  // operator which SPRF the PDF belongs to.  Format:
+  //    [261222_015Y] sold_to-...-_date_n
+  // Order number lives on the ribbon at #orderNoRibbonVal; blank
+  // for brand-new drafts the user hasn't submitted yet (then the
+  // prefix is omitted entirely).
+  const orderNo = _san(
+    document.getElementById("orderNoRibbonVal")?.textContent
+    || document.getElementById("order_no")?.value
+    || ""
+  );
+  const prefix = orderNo ? `[${orderNo}] ` : "";
+  const pdfName = `${prefix}${base}_${ymd}_${n}`;
   const prevTitle = document.title;
   document.title = pdfName || prevTitle;
 
