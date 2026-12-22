@@ -8890,6 +8890,16 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
           <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Interstate Delivery Fee 10% (if any)</td>
           <td class="total-cell summary-amt"><div class="totalv">${interstateAmt}</div></td>
         </tr>` : "";
+      /* Dec-22 user ask: when NO freight AND NO interstate are
+         applied, the final Grand Total row equals Total inc GST --
+         no new information.  Drop it so the totals block is just
+         Subtotal + Total inc GST, which removes one line that
+         Chrome was orphaning onto page 2 as the trailing row. */
+      const grandRow = (showFreight || showInterstate) ? `
+        <tr class="total-row summary-row grand-row cust-grand-row">
+          <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Total</td>
+          <td class="total-cell summary-amt"><div class="totalv">${finalTotal}</div></td>
+        </tr>` : "";
       tfoot.innerHTML = `
         <tr class="total-row cust-subtotal-row">
           <td></td>
@@ -8904,10 +8914,7 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
         </tr>
         ${freightRow}
         ${interstateRow}
-        <tr class="total-row summary-row grand-row cust-grand-row">
-          <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Total</td>
-          <td class="total-cell summary-amt"><div class="totalv">${finalTotal}</div></td>
-        </tr>
+        ${grandRow}
       `;
     } else {
       // (a) Internal — shrink the leading colspan on each tfoot row
