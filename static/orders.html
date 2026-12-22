@@ -1230,21 +1230,28 @@
     body.print-customer.no-payment-selected .hide-nopay {
       display: none !important;
     }
-    /* Dec-22 part-4: Chromium was splitting the lines-table between
-       the first data row and the totals block, repeating the thead
-       on page 2 and leaving a half-page empty gap on page 1 -- even
-       when the total content was small enough to fit easily.  Force
-       page-break-inside:avoid on the whole lines table so the table
-       moves as one unit: if everything fits on page 1, no break; if
-       not, the WHOLE table moves to page 2 (operator's explicit ask).
-       Also stop the thead from repeating on page 2 so there's no
-       phantom header row in the gap. */
-    body.print-customer table.lines {
-      page-break-inside: avoid !important;
-      break-inside: avoid !important;
-    }
+    /* Dec-22 part-5: the earlier `page-break-inside: avoid` on the
+       lines table combined with `.meta { page-break-after: avoid }`
+       created a worst-of-both-worlds pageing: Chromium decided the
+       meta + table couldn't fit as one unit on page 1 and shoved
+       BOTH to page 2, leaving a huge empty page 1.  Remove the
+       force-group rules; the dynamic zoom (adjusted below to fit
+       both axes) now makes the whole Customer PDF fit on one
+       landscape page in the common case so no page break is
+       needed at all.  Only stop the thead from repeating on page 2
+       (for the rare long-order case where content truly spans two
+       pages) -- a phantom thead row in the middle looks worse than
+       no thead at all. */
     body.print-customer table.lines thead {
-      display: table-row-group !important;   /* don't repeat on page 2 */
+      display: table-row-group !important;
+    }
+    /* Neutralise the global .meta { page-break-after: avoid } for the
+       Customer PDF path.  Without this, Chrome tries to keep .meta
+       glued to the lines table that follows and pushes both to
+       page 2 when the glue + height math disagrees. */
+    body.print-customer .meta {
+      page-break-after: auto !important;
+      break-after: auto !important;
     }
     /* .customer-only is hidden by default (both on screen and on
        the regular print path) and only reveals when the body
@@ -8984,29 +8991,27 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
       const naturalW = wrap.scrollWidth;
 
       // Target one A4 page under the worst-case Default (~15mm)
-      // margins.  Dec-22: Customer PDF is now LANDSCAPE (was portrait);
-      // swap the axes so the shrink-to-fit math knows the right page
-      // shape.  Internal copy stays landscape.  CSS px at 96 dpi:
+      // margins.  Customer PDF + Internal both landscape now.
+      // CSS px at 96 dpi:
       //   A4 landscape content area = 297-30 × 210-30 mm
       //                             = 267 × 180 mm
       //                             = 1009 × 680 px
-      const pageHpx = 680;         // both Customer + Internal: landscape
+      const pageHpx = 680;
       const pageWpx = 1009;
 
-      // Scale to fit WIDTH only on the Customer PDF -- the operator
-      // explicitly accepted multi-page output (끝에 '길어져도 되니
-      // 글씨 2배 이상 크게') so vertical overflow flows onto page 2
-      // instead of shrinking the font below ~7-8 pt.  Internal copy
-      // still fits-to-single-page as before.
-      // Floor at 0.72 on Customer PDF so even an unexpectedly
-      // wide row (long product name / pattern) still leaves the
-      // text ~7 pt readable.  3% safety margin for sub-pixel jitter.
+      const scaleH = naturalH > 0 ? pageHpx / naturalH : 1;
       const scaleW = naturalW > 0 ? pageWpx / naturalW : 1;
       let scale;
       if (isCustomerPdf) {
-        scale = Math.max(0.72, Math.min(1.0, scaleW) * 0.97);
+        // Dec-22 part-5: fit BOTH axes on one landscape page.  When
+        // the operator shrinks the row count by hiding the payment
+        // block / empty rows / zero-amount freight / interstate,
+        // content is small enough that this stays well above the
+        // 0.60 floor -- resulting font is still ~7-8 pt.  The floor
+        // is low enough that a long order (15+ lines) doesn't get
+        // forced onto page 2 by zoom alone.  3% safety margin.
+        scale = Math.max(0.60, Math.min(1.0, scaleH, scaleW) * 0.97);
       } else {
-        const scaleH = naturalH > 0 ? pageHpx / naturalH : 1;
         scale = Math.max(0.18, Math.min(1.0, scaleH, scaleW) * 0.97);
       }
       wrap.style.zoom = String(scale);
