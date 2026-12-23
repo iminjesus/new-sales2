@@ -8902,15 +8902,25 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
       const _nonzero = s => { const v = parseFloat(String(s).replace(/,/g, "")); return isFinite(v) && v !== 0; };
       const showFreight    = freightOn    && _nonzero(freightAmt);
       const showInterstate = interstateOn && _nonzero(interstateAmt);
+      /* Dec-23 user ask: push the amount numbers in the Customer-PDF
+         totals block to the far RIGHT edge of their cell.  The
+         screen CSS `tfoot tr.total-row td .totalv { text-align: right }`
+         stops matching once the rows are reparented into tbody by
+         the beforeprint handler, so inline the alignment + remove the
+         default .totalv padding that was drawing the number inset
+         from the right edge.  Style is identical across all 5 rows
+         so it reads as a single right-aligned column. */
+      const _amt = s =>
+        `<div class="totalv" style="text-align:right;padding:2px 6px 2px 0">${s}</div>`;
       const freightRow = showFreight ? `
         <tr class="total-row summary-row cust-freight-row">
           <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Freight Charge (10%) if any</td>
-          <td class="total-cell summary-amt"><div class="totalv">${freightAmt}</div></td>
+          <td class="total-cell summary-amt">${_amt(freightAmt)}</td>
         </tr>` : "";
       const interstateRow = showInterstate ? `
         <tr class="total-row summary-row cust-interstate-row">
           <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Interstate Delivery Fee 10% (if any)</td>
-          <td class="total-cell summary-amt"><div class="totalv">${interstateAmt}</div></td>
+          <td class="total-cell summary-amt">${_amt(interstateAmt)}</td>
         </tr>` : "";
       /* Dec-22 user ask: when NO freight AND NO interstate are
          applied, the final Grand Total row equals Total inc GST --
@@ -8920,7 +8930,7 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
       const grandRow = (showFreight || showInterstate) ? `
         <tr class="total-row summary-row grand-row cust-grand-row">
           <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Total</td>
-          <td class="total-cell summary-amt"><div class="totalv">${finalTotal}</div></td>
+          <td class="total-cell summary-amt">${_amt(finalTotal)}</td>
         </tr>` : "";
       tfoot.innerHTML = `
         <tr class="total-row cust-subtotal-row">
@@ -8928,11 +8938,11 @@ document.getElementById("btnCustomerPdf")?.addEventListener("click", async () =>
           <td class="label">Total</td>
           <td class="num center">${ttlQty}</td>
           <td colspan="5"></td>
-          <td class="total-cell"><div class="totalv">${grandTotal}</div></td>
+          <td class="total-cell">${_amt(grandTotal)}</td>
         </tr>
         <tr class="total-row summary-row cust-inc-gst-row">
           <td colspan="8" class="label right-lbl summary-lbl" style="text-align:right">Total inc GST</td>
-          <td class="total-cell summary-amt"><div class="totalv">${totalIncGst}</div></td>
+          <td class="total-cell summary-amt">${_amt(totalIncGst)}</td>
         </tr>
         ${freightRow}
         ${interstateRow}
